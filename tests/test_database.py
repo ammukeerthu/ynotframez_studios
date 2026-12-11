@@ -163,6 +163,7 @@ class DatabaseConfigurationTests(unittest.TestCase):
                 for column in inspect(engine).get_columns("availability_blocks")
             }
             self.assertIn("calendar_event_id", columns)
+            self.assertIn("details", columns)
             self.assertIn("collaboration_name", columns)
             self.assertIn("collaboration_contact", columns)
             self.assertIn("collaboration_details", columns)

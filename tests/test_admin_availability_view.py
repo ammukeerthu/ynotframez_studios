@@ -36,10 +36,14 @@ class AdminAvailabilityViewTest(unittest.TestCase):
             "Power Shutdown",
             "Technical Issue",
             "Mandatory Holiday",
+            "Studio Setup",
             "Collaboration",
         ):
             self.assertIn(f'<option value="{reason}">{reason}</option>', self.html)
         self.assertNotIn('<input name="reason"', self.html)
+        self.assertIn('name="details" maxlength="1000" rows="3"', self.html)
+        self.assertIn('field.required = isCollaboration', self.script)
+        self.assertIn('field.disabled = !isCollaboration', self.script)
 
     def test_booked_availability_tile_opens_read_only_booking_summary(self) -> None:
         modal = self.html.split('<div id="availability-booking-modal"', 1)[1].split(
@@ -94,8 +98,8 @@ class AdminAvailabilityViewTest(unittest.TestCase):
         self.assertNotIn('data-table-column="studio"', self.html)
         self.assertNotIn('data-table-column="studio"', self.script)
         self.assertIn('value="actions" data-booking-column-toggle checked disabled', self.html)
-        self.assertIn('/static/admin.css?v=20261031-4', self.html)
-        self.assertIn('/static/admin.js?v=20261211-4', self.html)
+        self.assertIn('/static/admin.css?v=20261211-5', self.html)
+        self.assertIn('/static/admin.js?v=20261211-5', self.html)
 
     def test_admin_loading_copy_contains_no_encoding_corruption(self) -> None:
         for corrupted_marker in ("â", "Â", "ï¿½", "�"):

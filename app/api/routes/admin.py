@@ -1835,6 +1835,7 @@ def admin_unavailability_overview(
                 "duration_hours": block.duration_hours,
                 "reason": block.reason or "Other",
                 "collaboration_name": block.collaboration_name,
+                "details": block.details or block.collaboration_details,
             }
         )
     upcoming_blocks.sort(key=lambda item: (item["booking_date"], item["start_time"], item["id"]))
@@ -2098,7 +2099,7 @@ def admin_unavailability_collaborations(
                 "collaborator_contact": block.collaboration_contact,
                 "collaborator_phone": block.collaboration_phone,
                 "collaborator_email": block.collaboration_email,
-                "collaboration_details": block.collaboration_details,
+                "collaboration_details": block.details or block.collaboration_details,
                 "recorded_by": block.collaboration_recorded_by,
                 "recorded_at": block.collaboration_recorded_at.isoformat() if block.collaboration_recorded_at else None,
                 "details_missing": not bool(name),
@@ -2862,6 +2863,7 @@ def admin_availability(
                 customer_name=booking.customer_name if booking else None,
                 block_id=block.id if block else None,
                 reason=block.reason if block else None,
+                details=(block.details or block.collaboration_details) if block else None,
                 collaboration_name=block.collaboration_name if block else None,
             )
         )
@@ -2936,11 +2938,11 @@ def admin_create_availability_block(
             start_time=payload.start_time.strftime("%H:%M"),
             duration_hours=payload.duration_hours,
             reason=payload.reason.strip() or "Owner blocked",
+            details=payload.details,
             collaboration_name=payload.collaboration_name,
             collaboration_contact=payload.collaboration_contact,
             collaboration_phone=payload.collaboration_phone,
             collaboration_email=payload.collaboration_email,
-            collaboration_details=payload.collaboration_details,
             collaboration_recorded_by=user.username if payload.collaboration_name else None,
             collaboration_recorded_at=utc_now() if payload.collaboration_name else None,
         )
@@ -3040,6 +3042,7 @@ def admin_delete_availability_block_slot(
                     start_time=slot_end.strftime("%H:%M"),
                     duration_hours=right_hours,
                     reason=block.reason,
+                    details=block.details,
                     collaboration_name=block.collaboration_name,
                     collaboration_contact=block.collaboration_contact,
                     collaboration_phone=block.collaboration_phone,
@@ -3159,7 +3162,7 @@ def admin_update_collaboration_details(
     for field in ("collaboration_contact", "collaboration_phone", "collaboration_email"):
         if field in payload.model_fields_set:
             setattr(block, field, getattr(payload, field))
-    block.collaboration_details = payload.collaboration_details
+    block.details = payload.collaboration_details
     block.collaboration_recorded_by = owner.username
     block.collaboration_recorded_at = utc_now()
     try:
@@ -3246,11 +3249,12 @@ def _serialize_availability_block(block: AvailabilityBlock) -> AdminAvailability
         end_time=(start + timedelta(hours=block.duration_hours)).strftime("%H:%M"),
         duration_hours=block.duration_hours,
         reason=block.reason,
+        details=block.details or block.collaboration_details,
         collaboration_name=block.collaboration_name,
         collaboration_contact=block.collaboration_contact,
         collaboration_phone=block.collaboration_phone,
         collaboration_email=block.collaboration_email,
-        collaboration_details=block.collaboration_details,
+        collaboration_details=(block.details or block.collaboration_details) if block.collaboration_name else None,
         collaboration_recorded_by=block.collaboration_recorded_by,
         collaboration_recorded_at=(
             block.collaboration_recorded_at.isoformat() if block.collaboration_recorded_at else None

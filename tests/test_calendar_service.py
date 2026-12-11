@@ -179,6 +179,14 @@ class GoogleCalendarServiceTest(unittest.TestCase):
         self.assertIn("Contact: team@example.com", body["description"])
         self.assertIn("Details: Editorial test shoot", body["description"])
 
+        block.reason = "Studio Setup"
+        block.collaboration_name = None
+        block.details = "Reconfigure the lighting rig."
+        service.create_availability_block_event(block)
+        body = events.insert.call_args.kwargs["body"]
+        self.assertEqual(body["summary"], "BLOCKED - Studio Setup")
+        self.assertIn("Details: Reconfigure the lighting rig.", body["description"])
+
     def test_availability_block_update_reuses_its_linked_event(self) -> None:
         service = self.service()
         service.mode = "google"

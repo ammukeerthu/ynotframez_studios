@@ -210,6 +210,7 @@ def apply_schema_compatibility_updates(target_engine: Engine | None = None) -> N
         }
         block_additions = {
             "calendar_event_id": "VARCHAR(120)",
+            "details": "TEXT",
             "collaboration_name": "VARCHAR(160)",
             "collaboration_contact": "VARCHAR(64)",
             "collaboration_phone": "VARCHAR(32)",

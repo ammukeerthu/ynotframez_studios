@@ -18,6 +18,7 @@ class AvailabilityBlock(Base):
     start_time: Mapped[str] = mapped_column(String(8))
     duration_hours: Mapped[float] = mapped_column(Float)
     reason: Mapped[str] = mapped_column(String(240), default="Owner blocked")
+    details: Mapped[str | None] = mapped_column(Text, nullable=True)
     collaboration_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     collaboration_contact: Mapped[str | None] = mapped_column(String(64), nullable=True)
     collaboration_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)

@@ -1175,7 +1175,7 @@ function renderUpcomingBlocks(items) {
     ? items.map((item) => `<tr>
       <td>${safe(formatDate(item.booking_date))}<small>${safe(displayTime(item.start_time))} to ${safe(displayTime(item.end_time))}</small></td>
       <td>${safe(item.space_name)}</td>
-      <td>${safe(item.reason)}</td>
+      <td>${safe(item.reason)}${item.details ? `<small>${safe(item.details)}</small>` : ""}</td>
       <td>${safe(item.collaboration_name || "—")}</td>
       <td>${safe(hoursLabel(item.duration_hours))}</td>
     </tr>`).join("")
@@ -2052,12 +2052,9 @@ function syncCollaborationBlockFields() {
   const fields = availabilityBlockForm.querySelector("[data-collaboration-fields]");
   const isCollaboration = availabilityBlockForm.elements.reason.value === "Collaboration";
   fields.hidden = !isCollaboration;
-  availabilityBlockForm.elements.collaboration_name.required = isCollaboration;
-  if (!isCollaboration) {
-    availabilityBlockForm.elements.collaboration_name.value = "";
-    window.YNFBookingPhone.fill(availabilityBlockForm, "");
-    availabilityBlockForm.elements.collaboration_email.value = "";
-    availabilityBlockForm.elements.collaboration_details.value = "";
+  for (const field of fields.querySelectorAll("input")) {
+    field.required = isCollaboration;
+    field.disabled = !isCollaboration;
   }
 }
 
@@ -2400,7 +2397,7 @@ function availabilitySlot(slot) {
   if (slot.status === "booked") detail = `${slot.booking_reference} · ${slot.customer_name || "Confirmed booking"}`;
   if (slot.status === "blocked") {
     detail = slot.reason || "Owner blocked";
-    action = `data-unblock="${slot.block_id}" data-slot-start="${safeAttr(slot.start_time)}" data-slot-end="${safeAttr(slot.end_time)}" aria-haspopup="menu"`;
+    action = `data-unblock="${slot.block_id}" data-slot-start="${safeAttr(slot.start_time)}" data-slot-end="${safeAttr(slot.end_time)}" data-block-details="${safeAttr(slot.details || "")}" aria-haspopup="menu"`;
   }
   if (slot.status === "booked") {
     if (slot.booking_id) {
@@ -2501,6 +2498,9 @@ function openSlotContextMenu(button, clientX = null, clientY = null) {
   };
   document.querySelector("#slot-context-label").textContent =
     `${displayTime(contextSlot.startTime)} - ${displayTime(contextSlot.endTime)} is blocked`;
+  const details = document.querySelector("#slot-context-details");
+  details.textContent = button.dataset.blockDetails || "";
+  details.hidden = !details.textContent;
   slotContextMenu.hidden = false;
   const anchor = button.getBoundingClientRect();
   const desiredLeft = clientX ?? anchor.left;
@@ -2977,7 +2977,7 @@ availabilityBlockForm.addEventListener("submit", async (event) => {
         collaboration_name: block.get("collaboration_name") || null,
         collaboration_phone: window.YNFBookingPhone.read(block),
         collaboration_email: block.get("collaboration_email")?.trim() || null,
-        collaboration_details: block.get("collaboration_details") || null,
+        details: block.get("details")?.trim() || "",
       }),
     });
     showDashboardMessage(
@@ -2985,6 +2985,10 @@ availabilityBlockForm.addEventListener("submit", async (event) => {
       "Studio time blocked. Customer availability has been updated.",
     );
     availabilityBlockForm.elements.reason.value = "Maintenance";
+    availabilityBlockForm.elements.details.value = "";
+    availabilityBlockForm.elements.collaboration_name.value = "";
+    availabilityBlockForm.elements.collaboration_email.value = "";
+    window.YNFBookingPhone.fill(availabilityBlockForm, "");
     syncCollaborationBlockFields();
     await loadAvailability();
   } catch (error) {

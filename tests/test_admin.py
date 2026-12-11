@@ -1013,9 +1013,11 @@ class AdminAuthenticationTest(unittest.TestCase):
                     booking_date=booking_date,
                     start_time=time(14, 30),
                     duration_hours=2,
-                    reason="Private production",
+                    reason="Studio Setup",
+                    details="Prepare lighting for the next session.",
                 ),
                 db,
+                user=AdminUser(username="owner", role="owner"),
             )
             day = admin_availability("standard_small", booking_date, db)
             statuses = {slot.start_time: slot for slot in day.slots}
@@ -1028,7 +1030,8 @@ class AdminAuthenticationTest(unittest.TestCase):
             self.assertEqual(statuses["14:00"].status, "available")
             self.assertEqual(statuses["14:30"].status, "blocked")
             self.assertEqual(statuses["15:00"].block_id, created.id)
-            self.assertEqual(statuses["15:30"].reason, "Private production")
+            self.assertEqual(statuses["15:30"].reason, "Studio Setup")
+            self.assertEqual(statuses["15:30"].details, "Prepare lighting for the next session.")
 
             with self.assertRaises(HTTPException) as duplicate:
                 admin_create_availability_block(
@@ -1038,8 +1041,10 @@ class AdminAuthenticationTest(unittest.TestCase):
                         start_time=time(15, 30),
                         duration_hours=2,
                         reason="Overlap",
+                        details="A second setup request.",
                     ),
                     db,
+                    user=AdminUser(username="owner", role="owner"),
                 )
             self.assertEqual(duplicate.exception.status_code, 409)
 
@@ -1050,6 +1055,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                     start_time=time(17),
                     duration_hours=0.25,
                     reason="Too short",
+                    details="Test the minimum duration.",
                 )
 
             split_response = admin_delete_availability_block_slot(created.id, time(15), db)
@@ -1063,6 +1069,7 @@ class AdminAuthenticationTest(unittest.TestCase):
             self.assertEqual(split_statuses["16:00"].status, "blocked")
             self.assertEqual(len(remaining_blocks), 2)
             self.assertTrue(all(block.calendar_event_id for block in remaining_blocks))
+            self.assertTrue(all(block.details == "Prepare lighting for the next session." for block in remaining_blocks))
             self.assertEqual(len({block.calendar_event_id for block in remaining_blocks}), 2)
             self.assertEqual(
                 {(block.start_time, block.duration_hours) for block in remaining_blocks},
@@ -1082,8 +1089,10 @@ class AdminAuthenticationTest(unittest.TestCase):
                     start_time=time(17),
                     duration_hours=0.5,
                     reason="Quick reset",
+                    details="Reset the lighting equipment.",
                 ),
                 db,
+                user=AdminUser(username="owner", role="owner"),
             )
             half_hour_response = admin_delete_availability_block_slot(half_hour.id, time(17), db)
             half_hour_day = admin_availability("standard_small", booking_date, db)
@@ -1124,6 +1133,9 @@ class AdminAuthenticationTest(unittest.TestCase):
                     duration_hours=1,
                     reason="Collaboration",
                     collaboration_name="Legacy Creative Team",
+                    collaboration_phone="+919876543210",
+                    collaboration_email="team@example.com",
+                    details="Record the team's studio use.",
                 ),
                 db,
                 user=owner,
@@ -1145,6 +1157,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                         start_time=time(16),
                         duration_hours=1,
                         reason="Maintenance",
+                        details="Service the lighting equipment.",
                     ),
                     db,
                     user=staff,
@@ -1159,6 +1172,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                     start_time=time(16),
                     duration_hours=1,
                     reason="Maintenance",
+                    details="Service the lighting equipment.",
                 ),
                 db,
                 user=staff,
@@ -1234,7 +1248,20 @@ class AdminAuthenticationTest(unittest.TestCase):
                     start_time=time(9),
                     duration_hours=1,
                     reason="Collaboration",
+                    collaboration_name="North Star Collective",
+                    details="Editorial test shoot",
                 )
+
+            with self.assertRaises(ValidationError) as blank_details:
+                AdminAvailabilityBlockCreate(
+                    space_id="premium_large",
+                    booking_date=date(2026, 10, 2),
+                    start_time=time(9),
+                    duration_hours=1,
+                    reason="Studio Setup",
+                    details="   ",
+                )
+            self.assertEqual(blank_details.exception.errors()[0]["loc"], ("details",))
 
     def test_alerts_include_new_booking_start_and_end_handover_reminders(self) -> None:
         engine = create_engine(

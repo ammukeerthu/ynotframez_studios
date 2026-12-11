@@ -363,6 +363,7 @@ class AdminUpcomingBlockItem(BaseModel):
     duration_hours: float
     reason: str
     collaboration_name: str | None = None
+    details: str | None = None
 
 
 class AdminCollaborationSummaryItem(BaseModel):
@@ -688,7 +689,12 @@ class AdminAvailabilityBlockCreate(BaseModel):
     collaboration_contact: str | None = Field(default=None, max_length=64)
     collaboration_phone: BookingPhoneNumber | None = None
     collaboration_email: EmailStr | None = Field(default=None, max_length=255)
-    collaboration_details: str | None = Field(default=None, max_length=1000)
+    details: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("details", mode="before")
+    @classmethod
+    def strip_block_details(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
 
     @field_validator("start_time")
     @classmethod
@@ -702,25 +708,28 @@ class AdminAvailabilityBlockCreate(BaseModel):
         self.reason = self.reason.strip() or "Owner blocked"
         self.collaboration_name = (self.collaboration_name or "").strip() or None
         self.collaboration_contact = (self.collaboration_contact or "").strip() or None
-        self.collaboration_details = (self.collaboration_details or "").strip() or None
         if self.reason.casefold() == "collaboration":
-            if not self.collaboration_name:
-                raise ValueError("Enter who is using the studio for the collaboration.")
+            if not (self.collaboration_name and self.collaboration_phone and self.collaboration_email):
+                raise ValueError("Enter Used By / Team, phone number, and email for the collaboration.")
         else:
             self.collaboration_name = None
             self.collaboration_contact = None
             self.collaboration_phone = None
             self.collaboration_email = None
-            self.collaboration_details = None
         return self
 
 
 class AdminCollaborationDetailsUpdate(BaseModel):
     collaboration_name: str = Field(min_length=1, max_length=160)
     collaboration_contact: str | None = Field(default=None, max_length=64)
-    collaboration_phone: BookingPhoneNumber | None = None
-    collaboration_email: EmailStr | None = Field(default=None, max_length=255)
-    collaboration_details: str | None = Field(default=None, max_length=1000)
+    collaboration_phone: BookingPhoneNumber
+    collaboration_email: EmailStr = Field(max_length=255)
+    collaboration_details: str = Field(min_length=1, max_length=1000)
+
+    @field_validator("collaboration_details", mode="before")
+    @classmethod
+    def strip_details(cls, value: str) -> str:
+        return value.strip() if isinstance(value, str) else value
 
     @model_validator(mode="after")
     def clean_values(self) -> "AdminCollaborationDetailsUpdate":
@@ -728,7 +737,6 @@ class AdminCollaborationDetailsUpdate(BaseModel):
         if not self.collaboration_name:
             raise ValueError("Enter who used the studio for the collaboration.")
         self.collaboration_contact = (self.collaboration_contact or "").strip() or None
-        self.collaboration_details = (self.collaboration_details or "").strip() or None
         return self
 
 
@@ -740,6 +748,7 @@ class AdminAvailabilityBlockResponse(BaseModel):
     end_time: str
     duration_hours: float
     reason: str
+    details: str | None = None
     collaboration_name: str | None = None
     collaboration_contact: str | None = None
     collaboration_phone: str | None = None
@@ -758,6 +767,7 @@ class AdminAvailabilitySlotResponse(BaseModel):
     customer_name: str | None = None
     block_id: int | None = None
     reason: str | None = None
+    details: str | None = None
     collaboration_name: str | None = None
 
 

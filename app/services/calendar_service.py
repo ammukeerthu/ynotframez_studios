@@ -466,8 +466,9 @@ class GoogleCalendarService:
                 description_lines.append(f"Phone: {block.collaboration_phone}")
             if block.collaboration_email:
                 description_lines.append(f"Email: {block.collaboration_email}")
-            if block.collaboration_details:
-                description_lines.append(f"Details: {block.collaboration_details}")
+        details = block.details or block.collaboration_details
+        if details:
+            description_lines.append(f"Details: {details}")
         description_lines.append("Source: Studio Dashboard")
         return {
             "summary": summary,
