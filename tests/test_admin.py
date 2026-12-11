@@ -1488,23 +1488,23 @@ class AdminAuthenticationTest(unittest.TestCase):
                 )
             self.assertEqual(conflict.exception.status_code, 409)
 
-            with self.assertRaises(HTTPException) as immutable_details:
+            with self.assertRaises(HTTPException) as shortened:
                 admin_update_booking(
                     original.id,
                     AdminBookingUpdate(
                         space_id="standard_small",
                         booking_date=booking_date,
                         start_time=time(11),
-                        duration_hours=2,
-                        customer_name="Changed Customer",
+                        duration_hours=1.5,
+                        customer_name="Original Customer",
                         customer_email="updated@example.com",
                         phone_number="+919999999999",
                         purpose="Fashion Shoot",
                     ),
                     db,
                 )
-            self.assertEqual(immutable_details.exception.status_code, 409)
-            self.assertIn("cannot be changed", immutable_details.exception.detail)
+            self.assertEqual(shortened.exception.status_code, 409)
+            self.assertIn("only be increased", shortened.exception.detail)
 
             updated = admin_update_booking(
                 original.id,
@@ -1513,10 +1513,10 @@ class AdminAuthenticationTest(unittest.TestCase):
                     booking_date=booking_date,
                     start_time=time(13),
                     duration_hours=2,
-                    customer_name="Original Customer",
+                    customer_name="Changed Customer",
                     customer_email="updated@example.com",
-                    phone_number="+919999999999",
-                    purpose="Fashion Shoot",
+                    phone_number="+919999999998",
+                    purpose="Creative / Conceptual Shoot",
                 ),
                 db,
             )
@@ -1531,8 +1531,10 @@ class AdminAuthenticationTest(unittest.TestCase):
 
             self.assertEqual(updated.start_time, "13:00")
             self.assertEqual(updated.end_time, "15:00")
-            self.assertEqual(updated.customer_name, "Original Customer")
-            self.assertEqual(updated.purpose, "Fashion Shoot")
+            self.assertEqual(updated.customer_name, "Changed Customer")
+            self.assertEqual(updated.customer_email, "updated@example.com")
+            self.assertEqual(updated.phone_number, "+919999999998")
+            self.assertEqual(updated.purpose, "Creative / Conceptual Shoot")
             self.assertEqual(updated.terms_accepted, "v2")
             self.assertEqual(updated.total_amount, 2000)
             self.assertEqual(updated.payment_status, "pending")
@@ -1552,6 +1554,24 @@ class AdminAuthenticationTest(unittest.TestCase):
             self.assertEqual(paid.payment_reference, "UPI-TEST-001")
             self.assertEqual(overview.collected_value, 2000)
             self.assertEqual(overview.outstanding_value, 2000)
+
+            with self.assertRaises(HTTPException) as blocked_extension:
+                admin_update_booking(
+                    original.id,
+                    AdminBookingUpdate(
+                        space_id="standard_small",
+                        booking_date=booking_date,
+                        start_time=time(13),
+                        duration_hours=2.5,
+                        customer_name="Changed Customer",
+                        customer_email="updated@example.com",
+                        phone_number="+919999999998",
+                        purpose="Creative / Conceptual Shoot",
+                    ),
+                    db,
+                )
+            self.assertEqual(blocked_extension.exception.status_code, 409)
+            self.assertEqual(db.get(Booking, original.id).duration_hours, 2)
 
             upgraded = admin_update_booking(
                 original.id,
@@ -1777,6 +1797,31 @@ class AdminAuthenticationTest(unittest.TestCase):
             )
             self.assertEqual(rescheduled.start_time, "17:00")
             self.assertEqual(rescheduled.total_amount, 2250)
+            admin_update_payment(
+                created[2].id,
+                AdminPaymentUpdate(status="paid", provider_reference="CASH-FUTURE", payment_method="cash"),
+                db,
+            )
+            extended = admin_update_booking(
+                created[2].id,
+                AdminBookingUpdate(
+                    space_id="standard_small",
+                    booking_date=studio_today + timedelta(days=30),
+                    start_time=time(17),
+                    duration_hours=2.5,
+                    customer_name="Offline Customer",
+                    customer_email="future@example.com",
+                    phone_number="+919999999999",
+                    purpose="Fashion Shoot",
+                ),
+                db,
+            )
+            self.assertEqual(extended.end_time, "19:30")
+            self.assertEqual(extended.total_amount, 2750)
+            self.assertEqual(extended.amount_paid, 2250)
+            self.assertEqual(extended.balance_due, 500)
+            self.assertEqual(extended.payment_status, "partially_paid")
+            self.assertEqual([item.provider_reference for item in extended.payment_transactions], ["CASH-FUTURE"])
             future_payment = db.scalar(
                 select(PaymentRecord).where(PaymentRecord.booking_id == created[2].id)
             )
@@ -1803,7 +1848,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                         space_id="premium_large",
                         booking_date=studio_today + timedelta(days=30),
                         start_time=time(17),
-                        duration_hours=2,
+                        duration_hours=2.5,
                         customer_name="Offline Customer",
                         customer_email="future@example.com",
                         phone_number="+919999999999",
@@ -1817,7 +1862,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                 select(PaymentRecord).where(PaymentRecord.booking_id == created[2].id)
             )
             self.assertEqual(unchanged.space_id, "standard_small")
-            self.assertEqual(unchanged_payment.amount, 2250)
+            self.assertEqual(unchanged_payment.amount, 2750)
 
             admin_cancel_booking(arena_conflict.id, db)
             moved = admin_update_booking(
@@ -1826,7 +1871,7 @@ class AdminAuthenticationTest(unittest.TestCase):
                     space_id="premium_large",
                     booking_date=studio_today + timedelta(days=30),
                     start_time=time(17),
-                    duration_hours=2,
+                    duration_hours=2.5,
                     customer_name="Offline Customer",
                     customer_email="future@example.com",
                     phone_number="+919999999999",
@@ -1835,9 +1880,9 @@ class AdminAuthenticationTest(unittest.TestCase):
                 db,
             )
             self.assertEqual(moved.space_id, "premium_large")
-            self.assertEqual(moved.total_amount, 3000)
+            self.assertEqual(moved.total_amount, 3750)
             db.refresh(future_payment)
-            self.assertEqual(future_payment.amount, 3000)
+            self.assertEqual(future_payment.amount, 3750)
 
             paid = admin_update_payment(
                 created[0].id,

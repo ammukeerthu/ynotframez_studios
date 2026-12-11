@@ -91,10 +91,12 @@ class RazorpayService:
             currency="INR",
         )
 
-    def create_payment_link(self, booking: Booking) -> RazorpayPaymentLink:
+    def create_payment_link(self, booking: Booking, amount_rupees: int | None = None) -> RazorpayPaymentLink:
         """Retain hosted Payment Links for the provider-neutral WhatsApp flow."""
         space = get_space_by_id(booking.space_id, self.db, include_inactive=True)
-        amount = int(round((space.hourly_rate if space else 0) * (booking.duration_hours or 1)))
+        amount = amount_rupees if amount_rupees is not None else int(
+            round((space.hourly_rate if space else 0) * (booking.duration_hours or 1))
+        )
         if settings.razorpay_mode.strip().lower() == "stub":
             return RazorpayPaymentLink(
                 id=f"plink_stub_{booking.id}",

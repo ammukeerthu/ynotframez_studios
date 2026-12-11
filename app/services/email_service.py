@@ -106,7 +106,7 @@ class EmailService:
         subject = (
             f"Booking confirmation for {details['customer_name']}"
             if message_type == "confirmation"
-            else f"Rescheduled booking confirmation for {details['customer_name']}"
+            else f"Booking updated for {details['customer_name']}"
             if message_type == "update"
             else f"Booking cancellation for {details['customer_name']}"
             if message_type == "cancellation"
@@ -239,7 +239,7 @@ class EmailService:
     def _plain_body(self, details: dict[str, str], message_type: str) -> str:
         introductions = {
             "confirmation": "Your booking has been scheduled.",
-            "update": "Your booking has been rescheduled.",
+            "update": "Your booking details have been updated.",
             "cancellation": "Your booking has been cancelled.",
             "payment_hold": "We received your booking request.",
             "payment_failure": "Your payment could not be completed.",
@@ -258,7 +258,7 @@ class EmailService:
             payment_line = f"\nPayment link: {details['payment_link']}"
         payment_failure_line = ""
         if message_type == "payment_failure" or (
-            message_type not in {"cancellation", "expiration"} and details["payment_failed"]
+            message_type not in {"cancellation", "expiration", "update"} and details["payment_failed"]
         ):
             payment_failure_line = (
                 f"\n\nImportant: Your payment of {details['amount']} has failed. "
@@ -317,7 +317,7 @@ class EmailService:
     ) -> str:
         introductions = {
             "confirmation": "Your booking has been scheduled.",
-            "update": "Your booking has been rescheduled.",
+            "update": "Your booking details have been updated.",
             "cancellation": "Your booking has been cancelled.",
             "payment_hold": "We received your booking request.",
             "payment_failure": "Your payment could not be completed.",
@@ -380,7 +380,7 @@ class EmailService:
             )
         payment_failure_notice = ""
         if message_type == "payment_failure" or (
-            message_type not in {"cancellation", "expiration"} and details["payment_failed"]
+            message_type not in {"cancellation", "expiration", "update"} and details["payment_failed"]
         ):
             payment_failure_notice = (
                 '<div style="margin-top:28px;padding:18px 20px;background:#fdeaea;'

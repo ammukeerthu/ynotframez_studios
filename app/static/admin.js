@@ -2068,33 +2068,62 @@ function availableEditHalfHoursFrom(startTime) {
   return count;
 }
 
+function syncBookingEditDetails(booking) {
+  const { space_id, duration_hours, purpose } = bookingEditForm.elements;
+  const studio = studioById(space_id.value);
+  const originalDuration = booking.duration_hours;
+  const selectedDuration = Number(duration_hours.value);
+  const durations = [originalDuration];
+  if (studio) {
+    const firstExtension = Math.max(originalDuration + 0.5, studio.min_duration_hours);
+    for (let duration = firstExtension; duration <= studio.max_duration_hours; duration += 0.5) {
+      durations.push(duration);
+    }
+  }
+  duration_hours.replaceChildren(...durations.map((duration) =>
+    new Option(`${duration} hour${duration === 1 ? "" : "s"}`, String(duration)),
+  ));
+  duration_hours.value = String(durations.includes(selectedDuration) ? selectedDuration : originalDuration);
+
+  const selectedPurpose = purpose.value;
+  const purposes = [...(studio?.booking_purposes || [])];
+  if (booking.purpose && !purposes.includes(booking.purpose)) purposes.push(booking.purpose);
+  purpose.replaceChildren(new Option("Choose a purpose", ""), ...purposes.map((label) => new Option(label, label)));
+  purpose.value = purposes.includes(selectedPurpose) ? selectedPurpose : booking.purpose || "";
+}
+
 function setupBookingEditOptions(preferredStart = "") {
   if (!studioSettings.length) return;
   const startSelect = bookingEditForm.elements.start_time;
   const studio = studioById(bookingEditForm.elements.space_id.value) || studioSettings[0];
   const selectedDate = bookingEditForm.elements.booking_date.value;
+  const previous = preferredStart || startSelect.value;
+  const duration = Number(bookingEditForm.elements.duration_hours.value);
+  const originalBooking = adminBookings.find(
+    (booking) => booking.id === Number(bookingEditForm.elements.booking_id.value),
+  );
+  const keepsOriginalSchedule = originalBooking?.space_id === studio.id
+    && originalBooking.booking_date === selectedDate
+    && originalBooking.duration_hours === duration;
   const dayIsLoaded = currentBookingEditDay
     && currentBookingEditDay.space_id === studio.id
     && currentBookingEditDay.booking_date === selectedDate;
   if (!dayIsLoaded) {
-    const currentStart = preferredStart || startSelect.value;
-    if (currentStart) {
-      const currentEnd = minutesToTime(timeToMinutes(currentStart) + 30);
-      startSelect.innerHTML = `<option value="${safeAttr(currentStart)}">${displayTime(currentStart)} - ${displayTime(currentEnd)} (checking availability)</option>`;
-      startSelect.value = currentStart;
+    if (keepsOriginalSchedule && previous === originalBooking.start_time) {
+      startSelect.replaceChildren(new Option(`${displayTime(previous)} (original start)`, previous));
+      startSelect.disabled = false;
+    } else if (previous) {
+      startSelect.replaceChildren(new Option(`${displayTime(previous)} (checking availability)`, previous));
+      startSelect.disabled = true;
     } else {
       startSelect.innerHTML = '<option value="">Checking live availability…</option>';
+      startSelect.disabled = true;
     }
-    startSelect.disabled = true;
-    document.querySelector("#save-booking-button").disabled = true;
+    syncBookingEditSaveState();
     return;
   }
 
-  const previous = preferredStart || startSelect.value;
-  const requiredHalfHours = Number(bookingEditForm.elements.duration_hours.value) * 2;
-  const originalBooking = adminBookings.find(
-    (booking) => booking.id === Number(bookingEditForm.elements.booking_id.value),
-  );
+  const requiredHalfHours = duration * 2;
   const validStarts = new Set();
   startSelect.innerHTML = currentBookingEditDay.slots.map((slot) => {
     const isCurrentStart = slot.start_time === previous;
@@ -2103,6 +2132,7 @@ function setupBookingEditOptions(preferredStart = "") {
       (candidate) => candidate.start_time === slot.start_time,
     );
     const currentInterval = currentBookingEditDay.slots.slice(slotIndex, slotIndex + requiredHalfHours);
+    const isOriginalSchedule = keepsOriginalSchedule && originalBooking.start_time === slot.start_time;
     const canKeepCurrentSchedule = Boolean(
       isCurrentStart
       && originalBooking
@@ -2113,19 +2143,25 @@ function setupBookingEditOptions(preferredStart = "") {
     );
     const selectable = (
       slot.status === "available" && availableHalfHours >= requiredHalfHours
-    ) || canKeepCurrentSchedule;
+    ) || canKeepCurrentSchedule || isOriginalSchedule;
     if (selectable) validStarts.add(slot.start_time);
     const suffix = canKeepCurrentSchedule && slot.status !== "available"
       ? " (current booking)"
       : selectable
       ? ""
       : isCurrentStart
-        ? " (current booking)"
+        ? " (unavailable for this duration)"
         : ` (${slot.status === "available" ? "insufficient time" : slot.status.replaceAll("_", " ")})`;
     return `<option value="${safeAttr(slot.start_time)}"${selectable ? "" : " disabled"}>${displayTime(slot.start_time)} - ${displayTime(slot.end_time)}${safe(suffix)}</option>`;
   }).join("");
-  const currentStartExists = currentBookingEditDay.slots.some((slot) => slot.start_time === previous);
-  startSelect.value = currentStartExists ? previous : [...validStarts][0] || "";
+  if (keepsOriginalSchedule && originalBooking.start_time === previous
+      && !Array.from(startSelect.options).some((option) => option.value === previous)) {
+    startSelect.add(new Option(`${displayTime(previous)} (original start)`, previous));
+    validStarts.add(previous);
+  }
+  const currentStartExists = Array.from(startSelect.options).some((option) => option.value === previous);
+  if (previous && !currentStartExists) startSelect.add(new Option("Choose an available start time", ""), 0);
+  startSelect.value = currentStartExists ? previous : previous ? "" : [...validStarts][0] || "";
   startSelect.disabled = validStarts.size === 0;
   syncBookingEditSaveState();
 }
@@ -2143,10 +2179,16 @@ function syncBookingEditPaymentEstimate() {
   if (!booking) return;
   const selectedSpace = studioById(bookingEditForm.elements.space_id.value);
   const studioChanged = Boolean(selectedSpace && selectedSpace.id !== booking.space_id);
+  const duration = Number(bookingEditForm.elements.duration_hours.value);
+  const extraHours = Math.max(0, duration - booking.duration_hours);
+  const rawCharge = (selectedSpace?.hourly_rate || 0) * (studioChanged ? duration : extraHours);
+  const baseCharge = Math.floor(rawCharge);
+  // Python rounds half-rupee ties to the nearest even rupee.
+  const charge = rawCharge - baseCharge === 0.5 ? baseCharge + (baseCharge % 2) : Math.round(rawCharge);
   const amount = studioChanged
-    ? Math.round(selectedSpace.hourly_rate * Number(bookingEditForm.elements.duration_hours.value || 0))
-    : booking.total_amount;
-  const suffix = studioChanged ? " after studio change" : "";
+    ? charge
+    : booking.total_amount + charge;
+  const suffix = studioChanged || extraHours ? " (estimate after saving)" : "";
   const amountPaid = booking.amount_paid || 0;
   const balanceDue = Math.max(0, amount - amountPaid);
   const paymentDescription = booking.payment_method
@@ -2249,8 +2291,9 @@ function openBookingModal(bookingId) {
   bookingEditForm.elements.booking_date.value = booking.booking_date;
   const bookingSlotEnd = minutesToTime(timeToMinutes(booking.start_time) + 30);
   bookingEditForm.elements.start_time.innerHTML = `<option value="${safeAttr(booking.start_time)}">${displayTime(booking.start_time)} - ${displayTime(bookingSlotEnd)}</option>`;
-  bookingEditForm.elements.duration_hours.value = String(booking.duration_hours);
-  bookingEditForm.elements.duration_display.value = `${booking.duration_hours} hour${booking.duration_hours === 1 ? "" : "s"}`;
+  bookingEditForm.elements.duration_hours.replaceChildren();
+  bookingEditForm.elements.purpose.replaceChildren();
+  syncBookingEditDetails(booking);
   bookingEditForm.elements.customer_name.value = booking.customer_name || "";
   bookingEditForm.elements.customer_email.value = booking.customer_email || "";
   bookingEditForm.elements.phone_number.value = booking.phone_number || "";
@@ -2732,6 +2775,7 @@ bookingModal.addEventListener("click", (event) => {
 });
 bookingEditForm.addEventListener("submit", async (event) => {
   event.preventDefault();
+  if (dashboardOperationCount || document.querySelector("#save-booking-button").disabled || !isOwner()) return;
   const data = new FormData(bookingEditForm);
   const bookingId = data.get("booking_id");
   const button = document.querySelector("#save-booking-button");
@@ -2894,8 +2938,14 @@ availabilityFilters.querySelector('input[name="booking_date"]').addEventListener
 availabilityBlockForm.elements.start_time.addEventListener("change", syncBlockDurationOptions);
 availabilityBlockForm.elements.reason.addEventListener("change", syncCollaborationBlockFields);
 bookingEditForm.elements.space_id.addEventListener("change", () => {
+  const booking = adminBookings.find((item) => item.id === Number(bookingEditForm.elements.booking_id.value));
+  if (booking) syncBookingEditDetails(booking);
   syncBookingEditPaymentEstimate();
   loadBookingEditAvailability();
+});
+bookingEditForm.elements.duration_hours.addEventListener("change", () => {
+  syncBookingEditPaymentEstimate();
+  setupBookingEditOptions();
 });
 bookingEditForm.elements.booking_date.addEventListener("change", () => loadBookingEditAvailability());
 bookingEditForm.elements.start_time.addEventListener("change", syncBookingEditSaveState);

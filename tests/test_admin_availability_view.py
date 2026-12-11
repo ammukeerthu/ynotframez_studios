@@ -95,7 +95,7 @@ class AdminAvailabilityViewTest(unittest.TestCase):
         self.assertNotIn('data-table-column="studio"', self.script)
         self.assertIn('value="actions" data-booking-column-toggle checked disabled', self.html)
         self.assertIn('/static/admin.css?v=20261031-4', self.html)
-        self.assertIn('/static/admin.js?v=20261031-3', self.html)
+        self.assertIn('/static/admin.js?v=20261211-1', self.html)
 
     def test_admin_loading_copy_contains_no_encoding_corruption(self) -> None:
         for corrupted_marker in ("â", "Â", "ï¿½", "�"):
@@ -154,20 +154,22 @@ class AdminAvailabilityViewTest(unittest.TestCase):
         self.assertIn("currentStartExists ? previous", self.script)
         self.assertIn("canKeepCurrentSchedule", self.script)
         self.assertIn("syncBookingEditPaymentEstimate", self.script)
-        self.assertIn('" after studio change"', self.script)
+        self.assertIn('" (estimate after saving)"', self.script)
         self.assertIn("configureBookingStudioOptions(booking)", self.script)
         self.assertIn('booking.space_id === "standard_small" && option.value === "premium_large"', self.script)
         self.assertIn('" (downgrade unavailable)"', self.script)
         self.assertIn(".booking-modal select option:disabled", self.styles)
 
-    def test_manage_booking_keeps_identity_duration_and_purpose_read_only(self) -> None:
-        self.assertIn('name="duration_display" readonly', self.html)
-        self.assertIn('name="duration_hours" type="hidden"', self.html)
-        self.assertIn('name="customer_name" maxlength="120" readonly', self.html)
-        self.assertIn('name="phone_number" maxlength="32" readonly', self.html)
-        self.assertIn('name="purpose" maxlength="1000" readonly', self.html)
-        self.assertIn("Number(bookingEditForm.elements.duration_hours.value)", self.script)
-        self.assertIn(".booking-modal input[readonly]", self.styles)
+    def test_manage_booking_exposes_owner_edit_fields_and_extension_estimate(self) -> None:
+        modal = self.html.split('id="booking-edit-form"', 1)[1].split('</form>', 1)[0]
+        self.assertIn('<select name="duration_hours"', modal)
+        self.assertIn('Duration can only be increased.', modal)
+        self.assertIn('name="customer_name" minlength="2" maxlength="120" required', modal)
+        self.assertIn('name="phone_number" type="tel" minlength="7" maxlength="32" required', modal)
+        self.assertIn('<select name="purpose" required>', modal)
+        self.assertIn('originalDuration + 0.5', self.script)
+        self.assertIn('bookingEditForm.elements.duration_hours.addEventListener("change"', self.script)
+        self.assertIn('const editable = isOwner() && booking.status === "confirmed"', self.script)
 
     def test_admin_can_open_and_submit_offline_booking_modal(self) -> None:
         self.assertIn('id="add-offline-booking-button"', self.html)

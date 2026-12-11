@@ -97,9 +97,8 @@ class PaymentService:
             self.db.flush()
         return record
 
-    def sync_pending_amount(self, booking: Booking) -> PaymentRecord:
+    def sync_pending_amount(self, booking: Booking, new_amount: int) -> PaymentRecord:
         record = self.ensure(booking)
-        new_amount = self.amount_for(booking)
         received = self.payment_total(booking.id)
         if record.status in {PaymentStatus.REFUND_DUE, PaymentStatus.REFUNDED, PaymentStatus.VOID}:
             raise PaymentLifecycleError(

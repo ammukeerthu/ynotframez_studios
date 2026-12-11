@@ -110,15 +110,15 @@ class EmailServiceTest(unittest.TestCase):
         self.assertNotIn("COMPLETE PAYMENT", html)
         self.assertNotIn("Studio rules", html)
 
-    def test_update_uses_rescheduled_customer_copy(self) -> None:
+    def test_update_uses_booking_details_copy(self) -> None:
         message = EmailService()._build_message(self.booking(), "update")
         plain = message.get_body(preferencelist=("plain",)).get_content()
         html = message.get_body(preferencelist=("html",)).get_content()
 
-        self.assertEqual(message["Subject"], "Rescheduled booking confirmation for Email Customer")
-        self.assertIn("Your booking has been rescheduled.", plain)
+        self.assertEqual(message["Subject"], "Booking updated for Email Customer")
+        self.assertIn("Your booking details have been updated.", plain)
         self.assertIn("Dear Email Customer,", plain)
-        self.assertIn("Your booking has been rescheduled.", html)
+        self.assertIn("Your booking details have been updated.", html)
         self.assertIn("Dear Email Customer,", html)
 
     def test_checkout_failure_is_highlighted_without_a_payment_row(self) -> None:

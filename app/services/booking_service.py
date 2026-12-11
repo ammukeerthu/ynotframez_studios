@@ -79,7 +79,7 @@ class BookingApplicationService:
         payment = self.payments.ensure(booking)
         payment.mode = PaymentMode.PAY_NOW
         try:
-            payment_link = self.razorpay.create_payment_link(booking)
+            payment_link = self.razorpay.create_payment_link(booking, payment.amount)
             if not payment_link.url:
                 raise ValueError("The payment provider returned an empty payment link.")
         except Exception as error:

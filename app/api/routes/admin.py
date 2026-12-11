@@ -2611,75 +2611,92 @@ def admin_update_booking(
     payload: AdminBookingUpdate,
     db: Session = Depends(get_db),
 ) -> AdminBookingResponse:
-    booking = db.get(Booking, booking_id)
-    if booking is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
-    if booking.state != BookingState.CONFIRMED:
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Only confirmed bookings can be edited.",
-        )
-    target_space = get_space_by_id(payload.space_id, db)
-    if target_space is None:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Studio space not found.")
-    if (
-        payload.customer_name.strip() != (booking.customer_name or "")
-        or payload.phone_number.strip() != booking.phone_number
-        or payload.purpose.strip() != (booking.purpose or "")
-        or payload.duration_hours != booking.duration_hours
-    ):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Customer name, phone number, duration, and purpose cannot be changed.",
-        )
-
-    new_date = payload.booking_date.isoformat()
-    new_time = payload.start_time.strftime("%H:%M")
-    schedule_changed = (
-        booking.space_id,
-        booking.booking_date,
-        booking.start_time,
-        booking.duration_hours,
-    ) != (payload.space_id, new_date, new_time, payload.duration_hours)
-    previous_space_id = booking.space_id
-    studio_changed = previous_space_id != payload.space_id
-    if studio_changed and (previous_space_id, payload.space_id) != ("standard_small", "premium_large"):
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT,
-            detail="Studio downgrades are not allowed. Arena bookings must remain in Arena.",
-        )
-    service = BookingApplicationService(db)
-    if schedule_changed:
-        available, message = service.check_availability(
-            AvailabilityRequest(
-                space_id=payload.space_id,
-                booking_date=payload.booking_date,
-                start_time=payload.start_time,
-                duration_hours=payload.duration_hours,
-            ),
-            exclude_booking_id=booking.id,
-            ignore_calendar_event_id=booking.calendar_event_id,
-            enforce_customer_date_window=False,
-        )
-        if not available:
-            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
-
     try:
-        booking.space_id = payload.space_id
-        booking.booking_date = new_date
-        booking.start_time = new_time
-        booking.customer_email = str(payload.customer_email)
-        payment_record = (
-            service.payments.sync_pending_amount(booking)
-            if studio_changed
-            else service.payments.ensure(booking)
-        )
-        if booking.payment_mode == PaymentMode.PAY_NOW and payment_record.status == PaymentStatus.PENDING:
-            service.prepare_online_payment(booking)
-            payment_record.mode = booking.payment_mode
-        booking.calendar_event_id = service.calendar.update_event(booking, previous_space_id=previous_space_id)
-        service.email.send_booking_updated(booking)
-        db.commit()
+        service = BookingApplicationService(db)
+        with service.booking_creation_guard(payload.space_id, payload.booking_date):
+            booking = db.get(Booking, booking_id, with_for_update=True)
+            if booking is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Booking not found.")
+            if booking.state != BookingState.CONFIRMED:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail="Only confirmed bookings can be edited."
+                )
+            previous_space_id = booking.space_id
+            studio_changed = previous_space_id != payload.space_id
+            if studio_changed and (previous_space_id, payload.space_id) != ("standard_small", "premium_large"):
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT,
+                    detail="Studio downgrades are not allowed. Arena bookings must remain in Arena.",
+                )
+            target_space = get_space_by_id(payload.space_id, db, include_inactive=not studio_changed)
+            if target_space is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Studio space not found.")
+
+            original_duration = booking.duration_hours or 0
+            extra_hours = payload.duration_hours - original_duration
+            if extra_hours < 0:
+                raise HTTPException(
+                    status_code=status.HTTP_409_CONFLICT, detail="Booking duration can only be increased."
+                )
+            purpose = payload.purpose
+            if purpose != booking.purpose:
+                normalized_purpose = purpose.casefold()
+                purpose = next(
+                    (option for option in target_space.booking_purposes if option.casefold() == normalized_purpose),
+                    None,
+                )
+                if purpose is None:
+                    raise HTTPException(
+                        status_code=status.HTTP_409_CONFLICT,
+                        detail="Please choose a valid booking purpose for this studio.",
+                    )
+
+            new_date = payload.booking_date.isoformat()
+            new_time = payload.start_time.strftime("%H:%M")
+            if studio_changed or extra_hours or new_date != booking.booking_date or new_time != booking.start_time:
+                available, message = service.check_availability(
+                    AvailabilityRequest(
+                        space_id=payload.space_id,
+                        booking_date=payload.booking_date,
+                        start_time=payload.start_time,
+                        duration_hours=payload.duration_hours,
+                    ),
+                    exclude_booking_id=booking.id,
+                    ignore_calendar_event_id=booking.calendar_event_id,
+                    enforce_customer_date_window=False,
+                    space=target_space,
+                )
+                if not available:
+                    raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=message)
+
+            payment_record = service.payments.ensure(booking)
+            booking.space_id = payload.space_id
+            booking.booking_date = new_date
+            booking.start_time = new_time
+            booking.duration_hours = payload.duration_hours
+            booking.customer_name = payload.customer_name
+            booking.customer_email = str(payload.customer_email)
+            booking.phone_number = payload.phone_number
+            booking.purpose = purpose
+
+            if studio_changed or extra_hours:
+                new_amount = (
+                    service.payments.amount_for(booking)
+                    if studio_changed
+                    else payment_record.amount + round(target_space.hourly_rate * extra_hours)
+                )
+                payment_record = service.payments.sync_pending_amount(booking, new_amount)
+                if booking.payment_mode == PaymentMode.PAY_NOW:
+                    if payment_record.status == PaymentStatus.PENDING:
+                        service.prepare_online_payment(booking)
+                    else:
+                        booking.payment_link = None
+
+            booking.calendar_event_id = service.calendar.update_event(booking, previous_space_id=previous_space_id)
+            db.commit()
+    except HTTPException:
+        db.rollback()
+        raise
     except PaymentLifecycleError as error:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(error)) from error
@@ -2690,6 +2707,7 @@ def admin_update_booking(
             detail="The booking could not be updated. Its original schedule and payment amount were retained.",
         ) from error
     db.refresh(booking)
+    service.email.send_booking_updated(booking)
     return _serialize_booking(booking, db)
 
 @router.post(
