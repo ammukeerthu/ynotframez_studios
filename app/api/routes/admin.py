@@ -12,6 +12,7 @@ from sqlalchemy.orm import Session
 from app.core.booking_rules import BOOKING_DURATION_INCREMENT_HOURS, CURRENT_TERMS_VERSION
 from app.core.config import settings
 from app.core.database import get_db
+from app.core.phone_numbers import normalize_booking_phone
 from app.models.availability import AvailabilityBlock
 from app.models.announcement import AnnouncementSetting
 from app.models.admin import AdminUser
@@ -757,8 +758,12 @@ def _validate_overview_space(space_id: str | None, db: Session) -> None:
 
 
 def _normalized_phone(value: str | None) -> str:
-    digits = "".join(character for character in (value or "") if character.isdigit())
-    return digits[-10:] if len(digits) >= 10 else digits
+    if not value:
+        return ""
+    try:
+        return normalize_booking_phone(value)
+    except ValueError:
+        return ""
 
 
 def _same_booking_customer(first: Booking, second: Booking) -> bool:
@@ -2091,6 +2096,8 @@ def admin_unavailability_collaborations(
                 "duration_hours": block.duration_hours,
                 "collaborator_name": name or None,
                 "collaborator_contact": block.collaboration_contact,
+                "collaborator_phone": block.collaboration_phone,
+                "collaborator_email": block.collaboration_email,
                 "collaboration_details": block.collaboration_details,
                 "recorded_by": block.collaboration_recorded_by,
                 "recorded_at": block.collaboration_recorded_at.isoformat() if block.collaboration_recorded_at else None,
@@ -2931,6 +2938,8 @@ def admin_create_availability_block(
             reason=payload.reason.strip() or "Owner blocked",
             collaboration_name=payload.collaboration_name,
             collaboration_contact=payload.collaboration_contact,
+            collaboration_phone=payload.collaboration_phone,
+            collaboration_email=payload.collaboration_email,
             collaboration_details=payload.collaboration_details,
             collaboration_recorded_by=user.username if payload.collaboration_name else None,
             collaboration_recorded_at=utc_now() if payload.collaboration_name else None,
@@ -3033,6 +3042,8 @@ def admin_delete_availability_block_slot(
                     reason=block.reason,
                     collaboration_name=block.collaboration_name,
                     collaboration_contact=block.collaboration_contact,
+                    collaboration_phone=block.collaboration_phone,
+                    collaboration_email=block.collaboration_email,
                     collaboration_details=block.collaboration_details,
                     collaboration_recorded_by=block.collaboration_recorded_by,
                     collaboration_recorded_at=block.collaboration_recorded_at,
@@ -3145,7 +3156,9 @@ def admin_update_collaboration_details(
         )
 
     block.collaboration_name = payload.collaboration_name
-    block.collaboration_contact = payload.collaboration_contact
+    for field in ("collaboration_contact", "collaboration_phone", "collaboration_email"):
+        if field in payload.model_fields_set:
+            setattr(block, field, getattr(payload, field))
     block.collaboration_details = payload.collaboration_details
     block.collaboration_recorded_by = owner.username
     block.collaboration_recorded_at = utc_now()
@@ -3235,6 +3248,8 @@ def _serialize_availability_block(block: AvailabilityBlock) -> AdminAvailability
         reason=block.reason,
         collaboration_name=block.collaboration_name,
         collaboration_contact=block.collaboration_contact,
+        collaboration_phone=block.collaboration_phone,
+        collaboration_email=block.collaboration_email,
         collaboration_details=block.collaboration_details,
         collaboration_recorded_by=block.collaboration_recorded_by,
         collaboration_recorded_at=(

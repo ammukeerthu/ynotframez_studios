@@ -19,6 +19,7 @@ h11==0.16.0
 httplib2==0.31.2
 httptools==0.8.0
 idna==3.18
+phonenumberslite==9.0.45
 proto-plus==1.28.0
 protobuf==7.35.0
 psycopg[binary]==3.3.4

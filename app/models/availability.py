@@ -20,6 +20,8 @@ class AvailabilityBlock(Base):
     reason: Mapped[str] = mapped_column(String(240), default="Owner blocked")
     collaboration_name: Mapped[str | None] = mapped_column(String(160), nullable=True)
     collaboration_contact: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    collaboration_phone: Mapped[str | None] = mapped_column(String(32), nullable=True)
+    collaboration_email: Mapped[str | None] = mapped_column(String(255), nullable=True)
     collaboration_details: Mapped[str | None] = mapped_column(Text, nullable=True)
     collaboration_recorded_by: Mapped[str | None] = mapped_column(String(120), nullable=True)
     collaboration_recorded_at: Mapped[datetime | None] = mapped_column(DateTime, nullable=True)

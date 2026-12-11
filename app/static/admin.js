@@ -1224,22 +1224,23 @@ function renderCollaborationUsage(overview) {
       return `<tr>
         <td>${safe(formatDate(item.booking_date))}<small>${safe(displayTime(item.start_time))} to ${safe(displayTime(item.end_time))}</small></td>
         <td>${safe(item.space_name)}</td>
-        <td>${name}</td>
-        <td>${safe(item.collaborator_contact || "—")}</td>
+        <td>${name}${item.collaborator_contact ? `<small>${safe(item.collaborator_contact)}</small>` : ""}</td>
+        <td>${safe(item.collaborator_phone || "—")}</td>
+        <td>${safe(item.collaborator_email || "—")}</td>
         <td>${safe(item.collaboration_details || "—")}</td>
         <td>${safe(hoursLabel(item.duration_hours))}</td>
         <td>${recordedBy}</td>
         <td>${action}</td>
       </tr>`;
     }).join("")
-    : '<tr><td colspan="8" class="empty">No collaboration blocks for this period.</td></tr>';
+    : '<tr><td colspan="9" class="empty">No collaboration blocks for this period.</td></tr>';
 }
 
 async function loadCollaborationUsageOverview() {
   const chart = document.querySelector("#collaboration-usage-chart");
   const body = document.querySelector("#collaboration-usage-body");
   chart.innerHTML = '<p class="analytics-empty">Loading collaboration usage...</p>';
-  body.innerHTML = '<tr><td colspan="8" class="empty">Loading collaboration records...</td></tr>';
+  body.innerHTML = '<tr><td colspan="9" class="empty">Loading collaboration records...</td></tr>';
   const period = unavailabilityOverviewFilters.elements.collaboration_period.value;
   const query = appendOverviewSpace(new URLSearchParams({
     period,
@@ -2054,7 +2055,8 @@ function syncCollaborationBlockFields() {
   availabilityBlockForm.elements.collaboration_name.required = isCollaboration;
   if (!isCollaboration) {
     availabilityBlockForm.elements.collaboration_name.value = "";
-    availabilityBlockForm.elements.collaboration_contact.value = "";
+    window.YNFBookingPhone.fill(availabilityBlockForm, "");
+    availabilityBlockForm.elements.collaboration_email.value = "";
     availabilityBlockForm.elements.collaboration_details.value = "";
   }
 }
@@ -2299,7 +2301,7 @@ function openBookingModal(bookingId) {
   syncBookingEditDetails(booking);
   bookingEditForm.elements.customer_name.value = booking.customer_name || "";
   bookingEditForm.elements.customer_email.value = booking.customer_email || "";
-  bookingEditForm.elements.phone_number.value = booking.phone_number || "";
+  window.YNFBookingPhone.fill(bookingEditForm, booking.phone_number);
   bookingEditForm.elements.purpose.value = booking.purpose || "";
   const editable = isOwner() && booking.status === "confirmed";
   bookingEditForm.querySelectorAll(".edit-grid input,.edit-grid select,.edit-grid textarea")
@@ -2592,7 +2594,7 @@ offlineBookingForm.addEventListener("submit", async (event) => {
         duration_hours: Number(data.get("duration_hours")),
         customer_name: data.get("customer_name"),
         customer_email: data.get("customer_email"),
-        phone_number: data.get("phone_number"),
+        phone_number: window.YNFBookingPhone.read(data),
         purpose: data.get("purpose"),
         total_amount: Number(data.get("total_amount")),
         payment_method: data.get("payment_method") || null,
@@ -2794,7 +2796,7 @@ bookingEditForm.addEventListener("submit", async (event) => {
         duration_hours: Number(bookingEditForm.elements.duration_hours.value),
         customer_name: data.get("customer_name"),
         customer_email: data.get("customer_email"),
-        phone_number: data.get("phone_number"),
+        phone_number: window.YNFBookingPhone.read(data),
         purpose: data.get("purpose"),
       }),
     });
@@ -2882,7 +2884,11 @@ function openCollaborationDetailsModal(record) {
   collaborationDetailsForm.elements.studio.value = record.space_name;
   collaborationDetailsForm.elements.duration.value = hoursLabel(record.duration_hours);
   collaborationDetailsForm.elements.collaboration_name.value = record.collaborator_name || "";
-  collaborationDetailsForm.elements.collaboration_contact.value = record.collaborator_contact || "";
+  window.YNFBookingPhone.fill(collaborationDetailsForm, record.collaborator_phone);
+  collaborationDetailsForm.elements.collaboration_email.value = record.collaborator_email || "";
+  const savedContact = document.querySelector("#collaboration-legacy-contact");
+  savedContact.hidden = !record.collaborator_contact;
+  savedContact.querySelector("input").value = record.collaborator_contact || "";
   collaborationDetailsForm.elements.collaboration_details.value = record.collaboration_details || "";
   document.querySelector("#collaboration-modal-message").hidden = true;
   collaborationModal.hidden = false;
@@ -2907,7 +2913,8 @@ collaborationDetailsForm.addEventListener("submit", async (event) => {
       method: "PATCH",
       body: JSON.stringify({
         collaboration_name: data.get("collaboration_name"),
-        collaboration_contact: data.get("collaboration_contact") || null,
+        collaboration_phone: window.YNFBookingPhone.read(data),
+        collaboration_email: data.get("collaboration_email")?.trim() || null,
         collaboration_details: data.get("collaboration_details") || null,
       }),
     });
@@ -2968,7 +2975,8 @@ availabilityBlockForm.addEventListener("submit", async (event) => {
         duration_hours: Number(block.get("duration_hours")),
         reason: block.get("reason") || "Maintenance",
         collaboration_name: block.get("collaboration_name") || null,
-        collaboration_contact: block.get("collaboration_contact") || null,
+        collaboration_phone: window.YNFBookingPhone.read(block),
+        collaboration_email: block.get("collaboration_email")?.trim() || null,
         collaboration_details: block.get("collaboration_details") || null,
       }),
     });

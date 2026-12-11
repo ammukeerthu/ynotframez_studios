@@ -39,6 +39,28 @@ class DatabaseConfigurationTests(unittest.TestCase):
             statement = str(CreateTable(table).compile(dialect=dialect))
             self.assertIn("CREATE TABLE", statement)
 
+    def test_backfills_only_recognizable_indian_booking_numbers(self) -> None:
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        original = [
+            "98765 43210", "919876543210", "09876543210", "+442079460958",
+            "23456789", "person@example.com",
+        ]
+        with engine.begin() as connection:
+            connection.execute(booking.Booking.__table__.insert(), [{"phone_number": phone} for phone in original])
+            before = connection.execute(text("SELECT id, updated_at FROM bookings ORDER BY id")).all()
+
+        apply_schema_compatibility_updates(engine)
+        apply_schema_compatibility_updates(engine)
+
+        with engine.connect() as connection:
+            self.assertEqual(
+                connection.execute(text("SELECT phone_number FROM bookings ORDER BY id")).scalars().all(),
+                ["+919876543210"] * 3 + original[3:],
+            )
+            self.assertEqual(connection.execute(text("SELECT id, updated_at FROM bookings ORDER BY id")).all(), before)
+
     def test_payment_columns_are_added_to_an_existing_database(self) -> None:
         engine = create_engine(
             "sqlite://",
@@ -148,6 +170,33 @@ class DatabaseConfigurationTests(unittest.TestCase):
             self.assertIn("collaboration_recorded_at", columns)
         finally:
             engine.dispose()
+
+    def test_collaboration_contact_backfill_preserves_legacy_handles(self) -> None:
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        with engine.begin() as connection:
+            connection.execute(
+                availability.AvailabilityBlock.__table__.insert(),
+                [
+                    dict(space_id="premium_large", booking_date="2026-10-01", start_time="09:00",
+                         duration_hours=1, reason="Collaboration", collaboration_contact=value)
+                    for value in ("team@example.com", "98765 43210", "+44 020 7946 0958", "@studio_team")
+                ],
+            )
+
+        apply_schema_compatibility_updates(engine)
+        apply_schema_compatibility_updates(engine)
+
+        with engine.connect() as connection:
+            self.assertEqual(
+                connection.execute(text(
+                    "SELECT collaboration_phone, collaboration_email, collaboration_contact "
+                    "FROM availability_blocks ORDER BY id"
+                )).all(),
+                [(None, "team@example.com", None), ("+919876543210", None, None),
+                 ("+442079460958", None, None), (None, None, "@studio_team")],
+            )
 
     def test_existing_bookings_receive_derived_payment_flows(self) -> None:
         engine = create_engine(

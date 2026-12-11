@@ -501,7 +501,7 @@ form.addEventListener("submit", async (event) => {
     ...schedulePayload(),
     customer_name: data.get("customer_name"),
     customer_email: data.get("customer_email"),
-    phone_number: data.get("phone_number"),
+    phone_number: window.YNFBookingPhone.read(data),
     purpose: data.get("purpose"),
     terms_accepted: data.get("terms_accepted") === "on",
     payment_mode: data.get("payment_mode"),

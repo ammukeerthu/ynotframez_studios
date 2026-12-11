@@ -4,6 +4,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.booking_rules import CURRENT_TERMS_VERSION, MINIMUM_BOOKING_DURATION_HOURS
+from app.core.phone_numbers import normalize_whatsapp_phone
 from app.models.booking import Booking, BookingState
 from app.schemas.booking import AvailabilityRequest
 from app.services.booking_service import BookingApplicationService
@@ -16,6 +17,7 @@ class BookingStateMachine:
         self.booking_service = BookingApplicationService(db)
 
     def handle_message(self, phone_number: str, message: str) -> str:
+        phone_number = normalize_whatsapp_phone(phone_number)
         text = message.strip()
         normalized = text.lower()
         booking = self._get_or_create_active_booking(phone_number)
@@ -49,7 +51,7 @@ class BookingStateMachine:
     def _get_or_create_active_booking(self, phone_number: str) -> Booking:
         stmt = (
             select(Booking)
-            .where(Booking.phone_number == phone_number)
+            .where(Booking.phone_number.in_((phone_number, phone_number.removeprefix("+"))))
             .where(
                 Booking.state.notin_(
                     [BookingState.CANCELLED, BookingState.CONFIRMED, BookingState.EXPIRED]

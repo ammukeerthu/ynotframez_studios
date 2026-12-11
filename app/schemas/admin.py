@@ -3,6 +3,7 @@ from datetime import date, time
 from pydantic import BaseModel, EmailStr, Field, field_validator, model_validator
 
 from app.core.booking_rules import BOOKING_DURATION_INCREMENT_HOURS, MINIMUM_BOOKING_DURATION_HOURS
+from app.schemas.booking import BookingPhoneNumber
 
 ADMIN_PAYMENT_METHODS_BY_MODE = {
     "pay_at_studio": {"cash", "upi", "card", "bank_transfer", "cheque", "other"},
@@ -380,6 +381,8 @@ class AdminCollaborationUsageItem(BaseModel):
     duration_hours: float
     collaborator_name: str | None = None
     collaborator_contact: str | None = None
+    collaborator_phone: str | None = None
+    collaborator_email: str | None = None
     collaboration_details: str | None = None
     recorded_by: str | None = None
     recorded_at: str | None = None
@@ -596,7 +599,7 @@ class AdminOfflineBookingCreate(BaseModel):
     )
     customer_name: str = Field(min_length=2, max_length=120)
     customer_email: EmailStr
-    phone_number: str = Field(min_length=7, max_length=32)
+    phone_number: BookingPhoneNumber
     purpose: str = Field(min_length=3, max_length=1000)
     total_amount: int = Field(ge=0, le=10_000_000)
     payment_method: str | None = Field(default=None, max_length=40)
@@ -629,10 +632,10 @@ class AdminBookingUpdate(BaseModel):
     duration_hours: float = Field(ge=BOOKING_DURATION_INCREMENT_HOURS, le=12, multiple_of=0.5)
     customer_name: str = Field(min_length=2, max_length=120)
     customer_email: EmailStr
-    phone_number: str = Field(min_length=7, max_length=32)
+    phone_number: BookingPhoneNumber
     purpose: str = Field(min_length=3, max_length=1000)
 
-    @field_validator("customer_name", "phone_number", "purpose", mode="before")
+    @field_validator("customer_name", "purpose", mode="before")
     @classmethod
     def strip_booking_details(cls, value: str) -> str:
         return value.strip() if isinstance(value, str) else value
@@ -683,6 +686,8 @@ class AdminAvailabilityBlockCreate(BaseModel):
     reason: str = Field(default="Owner blocked", max_length=240)
     collaboration_name: str | None = Field(default=None, max_length=160)
     collaboration_contact: str | None = Field(default=None, max_length=64)
+    collaboration_phone: BookingPhoneNumber | None = None
+    collaboration_email: EmailStr | None = Field(default=None, max_length=255)
     collaboration_details: str | None = Field(default=None, max_length=1000)
 
     @field_validator("start_time")
@@ -704,6 +709,8 @@ class AdminAvailabilityBlockCreate(BaseModel):
         else:
             self.collaboration_name = None
             self.collaboration_contact = None
+            self.collaboration_phone = None
+            self.collaboration_email = None
             self.collaboration_details = None
         return self
 
@@ -711,6 +718,8 @@ class AdminAvailabilityBlockCreate(BaseModel):
 class AdminCollaborationDetailsUpdate(BaseModel):
     collaboration_name: str = Field(min_length=1, max_length=160)
     collaboration_contact: str | None = Field(default=None, max_length=64)
+    collaboration_phone: BookingPhoneNumber | None = None
+    collaboration_email: EmailStr | None = Field(default=None, max_length=255)
     collaboration_details: str | None = Field(default=None, max_length=1000)
 
     @model_validator(mode="after")
@@ -733,6 +742,8 @@ class AdminAvailabilityBlockResponse(BaseModel):
     reason: str
     collaboration_name: str | None = None
     collaboration_contact: str | None = None
+    collaboration_phone: str | None = None
+    collaboration_email: str | None = None
     collaboration_details: str | None = None
     collaboration_recorded_by: str | None = None
     collaboration_recorded_at: str | None = None

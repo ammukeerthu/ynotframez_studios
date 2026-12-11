@@ -1,11 +1,13 @@
 from collections.abc import Generator
 
+from email_validator import EmailNotValidError, validate_email
 from sqlalchemy import create_engine, inspect, text
-from sqlalchemy.engine import Engine
+from sqlalchemy.engine import Connection, Engine
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 
 from app.core.booking_rules import CURRENT_TERMS_VERSION
 from app.core.config import settings
+from app.core.phone_numbers import indian_mobile_with_country_code, normalize_booking_phone
 
 
 def normalize_database_url(database_url: str) -> str:
@@ -31,6 +33,47 @@ SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 class Base(DeclarativeBase):
     pass
+
+
+def backfill_indian_booking_phones(connection: Connection) -> int:
+    """Add +91 to recognizable legacy mobile numbers without changing booking timestamps."""
+    candidates = connection.execute(
+        text("SELECT id, phone_number FROM bookings WHERE phone_number NOT LIKE '+%'")
+    ).all()
+    updates = []
+    for booking_id, old_phone in candidates:
+        phone = indian_mobile_with_country_code(old_phone)
+        if phone:
+            updates.append({"booking_id": booking_id, "old_phone": old_phone, "phone": phone})
+    if not updates:
+        return 0
+    result = connection.execute(
+        text("UPDATE bookings SET phone_number = :phone WHERE id = :booking_id AND phone_number = :old_phone"),
+        updates,
+    )
+    return result.rowcount
+
+
+def backfill_collaboration_contacts(connection: Connection) -> None:
+    rows = connection.execute(text(
+        "SELECT id, collaboration_contact FROM availability_blocks "
+        "WHERE collaboration_contact IS NOT NULL "
+        "AND collaboration_email IS NULL AND collaboration_phone IS NULL"
+    )).all()
+    for block_id, legacy in rows:
+        values = {"id": block_id, "legacy": legacy, "phone": None, "email": None}
+        try:
+            values["email"] = validate_email(legacy.strip(), check_deliverability=False).normalized
+        except EmailNotValidError:
+            try:
+                values["phone"] = normalize_booking_phone(legacy)
+            except ValueError:
+                continue
+        connection.execute(text(
+            "UPDATE availability_blocks SET collaboration_phone = :phone, collaboration_email = :email, "
+            "collaboration_contact = NULL WHERE id = :id AND collaboration_contact = :legacy "
+            "AND collaboration_email IS NULL AND collaboration_phone IS NULL"
+        ), values)
 
 
 def apply_schema_compatibility_updates(target_engine: Engine | None = None) -> None:
@@ -152,6 +195,15 @@ def apply_schema_compatibility_updates(target_engine: Engine | None = None) -> N
                             "WHERE space_id = 'premium_large' AND purpose = 'Family Shoots'"
                         )
                     )
+            if {"id", "phone_number"} <= booking_columns:
+                claimed = connection.execute(
+                    text(
+                        "INSERT INTO app_migrations (migration_key) VALUES ('add_indian_country_code_to_booking_phones') "
+                        "ON CONFLICT (migration_key) DO NOTHING"
+                    )
+                )
+                if claimed.rowcount:
+                    backfill_indian_booking_phones(connection)
     if "availability_blocks" in table_names:
         block_columns = {
             column["name"] for column in inspector.get_columns("availability_blocks")
@@ -160,6 +212,8 @@ def apply_schema_compatibility_updates(target_engine: Engine | None = None) -> N
             "calendar_event_id": "VARCHAR(120)",
             "collaboration_name": "VARCHAR(160)",
             "collaboration_contact": "VARCHAR(64)",
+            "collaboration_phone": "VARCHAR(32)",
+            "collaboration_email": "VARCHAR(255)",
             "collaboration_details": "TEXT",
             "collaboration_recorded_by": "VARCHAR(120)",
             "collaboration_recorded_at": "TIMESTAMP",
@@ -174,6 +228,8 @@ def apply_schema_compatibility_updates(target_engine: Engine | None = None) -> N
                         f"ADD COLUMN {name} {sql_type}"
                     )
                 )
+            if "id" in block_columns:
+                backfill_collaboration_contacts(connection)
     if "payment_records" not in table_names:
         return
     columns = {column["name"] for column in inspector.get_columns("payment_records")}

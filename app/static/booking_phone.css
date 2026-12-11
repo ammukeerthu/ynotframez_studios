@@ -1,0 +1,10 @@
+.booking-phone-fields {
+  display: grid;
+  grid-template-columns: minmax(7rem, 0.45fr) minmax(0, 1fr);
+  gap: 12px;
+  grid-column: 1 / -1;
+}
+
+.booking-phone-fields input {
+  min-width: 0;
+}

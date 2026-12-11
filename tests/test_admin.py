@@ -1205,13 +1205,16 @@ class AdminAuthenticationTest(unittest.TestCase):
                 block.id,
                 AdminCollaborationDetailsUpdate(
                     collaboration_name="North Star Collective",
-                    collaboration_contact="team@example.com",
+                    collaboration_phone="+44 020 7946 0958",
+                    collaboration_email="team@example.com",
                     collaboration_details="Editorial test shoot",
                 ),
                 db,
                 owner,
             )
             self.assertEqual(updated.collaboration_name, "North Star Collective")
+            self.assertEqual(updated.collaboration_phone, "+442079460958")
+            self.assertEqual(updated.collaboration_email, "team@example.com")
             self.assertEqual(updated.collaboration_recorded_by, "owner")
 
             after = admin_unavailability_collaborations(
@@ -1221,6 +1224,8 @@ class AdminAuthenticationTest(unittest.TestCase):
             self.assertEqual(after.collaborators[0].collaborator_name, "North Star Collective")
             self.assertEqual(after.collaborators[0].sessions, 1)
             self.assertFalse(after.records[0].details_missing)
+            self.assertEqual(after.records[0].collaborator_phone, "+442079460958")
+            self.assertEqual(after.records[0].collaborator_email, "team@example.com")
 
             with self.assertRaises(ValueError):
                 AdminAvailabilityBlockCreate(

@@ -406,6 +406,8 @@ Content-Type: application/json
 
 Public bookings require a minimum duration of 1 hour, with 30-minute increments for longer sessions. The owner can create offline bookings starting at 30 minutes.
 
+The public, offline, and Manage Booking forms and collaboration forms offer international calling-code suggestions and accept manually entered codes. New forms default to India (+91), and edit forms load the saved code. The API stores the full international number and accepts recognisable Indian mobile numbers from earlier clients. A startup migration adds +91 to legacy Indian mobile numbers that have no explicit international prefix. Collaboration phone and email are optional separate fields. At startup, recognizable contacts move to the matching field and other legacy contact text stays available.
+
 New public bookings accept only `pay_now`. In `RAZORPAY_MODE=api`, the server calculates the amount, creates a unique Razorpay Order in INR, and returns only the public key and order metadata needed by Standard Checkout. The secret key never reaches the browser. The legacy WhatsApp flow continues to create a hosted Razorpay Payment Link. `pay_at_studio` is retained only as an internal owner/follow-up mode and is not a customer-selectable option.
 
 ### Retrieve a customer booking

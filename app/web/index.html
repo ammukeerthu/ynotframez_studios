@@ -7,14 +7,17 @@
   <title>Book a Studio | YNotFramez Studios</title>
   <link rel="icon" type="image/svg+xml" href="/static/brand/ynotframez-y.svg">
   <link rel="stylesheet" href="/static/styles.css?v=20260914-1">
+  <link rel="stylesheet" href="/static/booking_phone.css?v=20261211-1">
   <link rel="stylesheet" href="/static/announcement.css?v=20261031-3">
   <script src="https://checkout.razorpay.com/v1/checkout.js" defer></script>
   <script src="/static/razorpay_checkout.js" defer></script>
   <script src="/static/studio_cache.js?v=20260908-1" defer></script>
-  <script src="/static/app.js?v=20260924-1" defer></script>
+  <script src="/static/booking_phone.js?v=20261211-2" defer></script>
+  <script src="/static/app.js?v=20261211-1" defer></script>
   <script src="/static/announcement.js?v=20261031-2" defer></script>
 </head>
 <body>
+  <datalist id="phone-country-codes"></datalist>
   <aside id="public-announcement-bar" class="announcement-bar" aria-live="polite" hidden><span class="announcement-bar__label"></span><div class="announcement-bar__viewport"><p class="announcement-bar__track"><span class="announcement-bar__message announcement-bar__message-text"></span><span class="announcement-bar__message announcement-bar__message-repeat" aria-hidden="true"></span></p></div></aside>
   <header class="site-header">
     <a class="brand" href="/" aria-label="YNotFramez Studios home">
@@ -87,7 +90,16 @@
           </div>
           <div class="field-grid two-columns">
             <label class="field"><span>Full name</span><input name="customer_name" type="text" autocomplete="name" placeholder="Your full name" minlength="2" required></label>
-            <label class="field"><span>Phone number</span><input name="phone_number" type="tel" autocomplete="tel" placeholder="+91 98765 43210" minlength="7" required></label>
+            <div class="booking-phone-fields">
+              <label class="field">
+                <span>Country code</span>
+                <input name="phone_country_code" type="tel" list="phone-country-codes" autocomplete="tel-country-code" value="+91" maxlength="4" pattern="\+?[1-9][0-9]{0,2}" title="Enter a country code, such as +91" required>
+              </label>
+              <label class="field">
+                <span>Phone number</span>
+                <input name="phone_number" type="tel" autocomplete="tel-national" maxlength="32" pattern="\+?[0-9 \x28\x29.\x2D]+" title="Enter a phone number" required>
+              </label>
+            </div>
             <label class="field full"><span>Email address</span><input name="customer_email" type="email" autocomplete="email" placeholder="you@example.com" required></label>
             <label class="field full"><span>Purpose</span><select name="purpose" required><option value="">Choose a purpose</option></select></label>
           </div>

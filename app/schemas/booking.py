@@ -1,8 +1,16 @@
 from datetime import date, time
+from typing import Annotated
 
-from pydantic import BaseModel, EmailStr, Field, field_validator
+from pydantic import AfterValidator, BaseModel, EmailStr, Field, StringConstraints, field_validator
 
 from app.core.booking_rules import MINIMUM_BOOKING_DURATION_HOURS
+from app.core.phone_numbers import normalize_booking_phone
+
+
+BookingPhoneNumber = Annotated[
+    str, StringConstraints(strip_whitespace=True, max_length=32),
+    AfterValidator(normalize_booking_phone),
+]
 
 
 def normalize_booking_reference(value: str) -> str:
@@ -83,7 +91,7 @@ class WebBookingCreate(AvailabilityRequest):
     duration_hours: float = Field(ge=MINIMUM_BOOKING_DURATION_HOURS, le=12, multiple_of=0.5)
     customer_name: str = Field(min_length=2, max_length=120)
     customer_email: EmailStr
-    phone_number: str = Field(min_length=7, max_length=32)
+    phone_number: BookingPhoneNumber
     purpose: str = Field(min_length=3, max_length=1000)
     terms_accepted: bool
     payment_mode: str

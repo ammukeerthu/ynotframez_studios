@@ -66,7 +66,8 @@ class HomeViewTests(unittest.TestCase):
         self.assertIn("Bookings from 1 hour", self.home_html)
         self.assertIn("Every booking must be at least 1 hour.", self.home_html)
         self.assertIn("minimum 1-hour booking", self.booking_html)
-        self.assertIn("/static/app.js?v=20260924-1", self.booking_html)
+        self.assertIn("/static/app.js?v=20261211-1", self.booking_html)
+        self.assertIn('name="phone_country_code"', self.booking_html)
 
     def test_booking_status_values_use_title_case_labels(self) -> None:
         self.assertIn("/static/my_booking.js?v=20260926-2", self.my_booking_html)

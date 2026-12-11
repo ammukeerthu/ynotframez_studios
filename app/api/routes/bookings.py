@@ -2,6 +2,7 @@ from datetime import date, datetime, timedelta
 
 import json
 
+from phonenumbers import COUNTRY_CODE_TO_REGION_CODE
 from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request, Response, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -34,6 +35,12 @@ from app.services.spaces import (
 )
 
 router = APIRouter(prefix="/api", tags=["Web bookings"])
+
+
+@router.get("/phone-country-codes")
+def phone_country_codes(response: Response) -> dict[int, tuple[str, ...]]:
+    response.headers["Cache-Control"] = "public, max-age=86400"
+    return COUNTRY_CODE_TO_REGION_CODE
 
 
 @router.get("/announcement", response_model=AnnouncementResponse)
