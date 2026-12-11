@@ -9,6 +9,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from fastapi import HTTPException, Response
+from pydantic import ValidationError
 from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 from sqlalchemy.pool import StaticPool
@@ -1678,6 +1679,43 @@ class AdminAuthenticationTest(unittest.TestCase):
 
             unpaid_cancelled = admin_cancel_booking(second.id, db)
             self.assertEqual(unpaid_cancelled.payment_status, "void")
+
+    def test_owner_can_create_a_half_hour_offline_booking_at_closing_time(self) -> None:
+        engine = create_engine("sqlite://")
+        self.addCleanup(engine.dispose)
+        Base.metadata.create_all(engine)
+        payload = AdminOfflineBookingCreate(
+            space_id="standard_small",
+            booking_date=date.today() + timedelta(days=30),
+            start_time=time(20, 30),
+            duration_hours=0.5,
+            customer_name="Offline Customer",
+            customer_email="offline@example.com",
+            phone_number="+919999999999",
+            purpose="Fashion Shoot",
+            total_amount=500,
+            terms_accepted=True,
+        )
+        with Session(engine) as db:
+            booking = admin_create_offline_booking(payload, db)
+            self.assertEqual((booking.start_time, booking.end_time), ("20:30", "21:00"))
+            self.assertEqual(booking.duration_hours, 0.5)
+            self.assertEqual(booking.total_amount, 500)
+            self.assertEqual(booking.status, "confirmed")
+            rescheduled = admin_update_booking(
+                booking.id,
+                AdminBookingUpdate(**{
+                    **payload.model_dump(exclude={"total_amount", "payment_method", "terms_accepted"}),
+                    "start_time": time(20),
+                }),
+                db,
+            )
+            self.assertEqual((rescheduled.start_time, rescheduled.end_time), ("20:00", "20:30"))
+            self.assertEqual(rescheduled.total_amount, 500)
+
+        with self.assertRaises(ValidationError) as error:
+            WebBookingCreate(**payload.model_dump(exclude={"total_amount", "payment_method"}), payment_mode="pay_now")
+        self.assertEqual([item["loc"] for item in error.exception.errors()], [("duration_hours",)])
 
     def test_admin_can_create_past_current_and_future_offline_bookings(self) -> None:
         engine = create_engine(

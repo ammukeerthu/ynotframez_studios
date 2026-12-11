@@ -589,7 +589,11 @@ class AdminOfflineBookingCreate(BaseModel):
     space_id: str = Field(min_length=1, max_length=64)
     booking_date: date
     start_time: time
-    duration_hours: float = Field(ge=MINIMUM_BOOKING_DURATION_HOURS, le=12, multiple_of=0.5)
+    duration_hours: float = Field(
+        ge=BOOKING_DURATION_INCREMENT_HOURS,
+        le=12,
+        multiple_of=BOOKING_DURATION_INCREMENT_HOURS,
+    )
     customer_name: str = Field(min_length=2, max_length=120)
     customer_email: EmailStr
     phone_number: str = Field(min_length=7, max_length=32)

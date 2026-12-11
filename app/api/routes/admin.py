@@ -9,7 +9,7 @@ from fastapi import APIRouter, Cookie, Depends, HTTPException, Query, Response, 
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.core.booking_rules import CURRENT_TERMS_VERSION
+from app.core.booking_rules import BOOKING_DURATION_INCREMENT_HOURS, CURRENT_TERMS_VERSION
 from app.core.config import settings
 from app.core.database import get_db
 from app.models.availability import AvailabilityBlock
@@ -2348,13 +2348,10 @@ def admin_create_offline_booking(
     space = get_space_by_id(payload.space_id, db, include_inactive=True)
     if space is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Studio space not found.")
-    if not space.min_duration_hours <= payload.duration_hours <= space.max_duration_hours:
+    if payload.duration_hours > space.max_duration_hours:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=(
-                f"Bookings for {space.name} must be between "
-                f"{space.min_duration_hours:g} and {space.max_duration_hours:g} hours."
-            ),
+            detail=f"Offline bookings for {space.name} can run for up to {space.max_duration_hours:g} hours.",
         )
 
     selected_purpose = next(
@@ -2654,6 +2651,10 @@ def admin_update_booking(
             new_date = payload.booking_date.isoformat()
             new_time = payload.start_time.strftime("%H:%M")
             if studio_changed or extra_hours or new_date != booking.booking_date or new_time != booking.start_time:
+                keeps_offline_half_hour = (
+                    booking.payment_mode == PaymentMode.PAY_AT_STUDIO
+                    and original_duration == payload.duration_hours == BOOKING_DURATION_INCREMENT_HOURS
+                )
                 available, message = service.check_availability(
                     AvailabilityRequest(
                         space_id=payload.space_id,
@@ -2663,6 +2664,7 @@ def admin_update_booking(
                     ),
                     exclude_booking_id=booking.id,
                     ignore_calendar_event_id=booking.calendar_event_id,
+                    enforce_duration_limits=not keeps_offline_half_hour,
                     enforce_customer_date_window=False,
                     space=target_space,
                 )

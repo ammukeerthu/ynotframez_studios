@@ -404,7 +404,7 @@ Content-Type: application/json
 
 `purpose` must match one of the selected studio's owner-configured booking-purpose options.
 
-All bookings require a minimum duration of 1 hour. Longer bookings can use 30-minute increments.
+Public bookings require a minimum duration of 1 hour, with 30-minute increments for longer sessions. The owner can create offline bookings starting at 30 minutes.
 
 New public bookings accept only `pay_now`. In `RAZORPAY_MODE=api`, the server calculates the amount, creates a unique Razorpay Order in INR, and returns only the public key and order metadata needed by Standard Checkout. The secret key never reaches the browser. The legacy WhatsApp flow continues to create a hosted Razorpay Payment Link. `pay_at_studio` is retained only as an internal owner/follow-up mode and is not a customer-selectable option.
 

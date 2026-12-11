@@ -95,7 +95,7 @@ class AdminAvailabilityViewTest(unittest.TestCase):
         self.assertNotIn('data-table-column="studio"', self.script)
         self.assertIn('value="actions" data-booking-column-toggle checked disabled', self.html)
         self.assertIn('/static/admin.css?v=20261031-4', self.html)
-        self.assertIn('/static/admin.js?v=20261211-1', self.html)
+        self.assertIn('/static/admin.js?v=20261211-2', self.html)
 
     def test_admin_loading_copy_contains_no_encoding_corruption(self) -> None:
         for corrupted_marker in ("â", "Â", "ï¿½", "�"):

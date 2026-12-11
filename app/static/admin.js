@@ -1693,11 +1693,12 @@ function setupOfflineBookingOptions({ refreshAmount = true } = {}) {
   if (!studioSettings.length) return;
   const studio = studioById(offlineBookingForm.elements.space_id.value) || studioSettings[0];
   offlineBookingForm.elements.space_id.value = studio.id;
+  const minimumHours = 0.5;
 
   const startSelect = offlineBookingForm.elements.start_time;
   const previousStart = startSelect.value;
   const openingIndex = timeToMinutes(studio.opening_time) / 30;
-  const latestStartIndex = (timeToMinutes(studio.closing_time) / 30) - (studio.min_duration_hours * 2);
+  const latestStartIndex = (timeToMinutes(studio.closing_time) / 30) - (minimumHours * 2);
   startSelect.innerHTML = halfHourOptions(previousStart, openingIndex, latestStartIndex + 1, true);
   if (!startSelect.value && startSelect.options.length) startSelect.selectedIndex = 0;
 
@@ -1705,13 +1706,14 @@ function setupOfflineBookingOptions({ refreshAmount = true } = {}) {
   const remainingHours = (timeToMinutes(studio.closing_time) - startMinutes) / 60;
   const maximumDuration = Math.min(studio.max_duration_hours, remainingHours);
   const durationSelect = offlineBookingForm.elements.duration_hours;
-  const previousDuration = Number(durationSelect.value || studio.min_duration_hours);
-  const durationCount = Math.max(0, Math.floor((maximumDuration - studio.min_duration_hours) * 2) + 1);
+  const previousDuration = Number(durationSelect.value || minimumHours);
+  const durationCount = Math.max(0, Math.floor((maximumDuration - minimumHours) * 2) + 1);
   durationSelect.innerHTML = Array.from({ length: durationCount }, (_, index) => {
-    const value = studio.min_duration_hours + (index / 2);
-    return `<option value="${value}">${value} hour${value === 1 ? "" : "s"}</option>`;
+    const value = minimumHours + (index / 2);
+    const label = value === minimumHours ? "30 minutes" : `${value} hour${value === 1 ? "" : "s"}`;
+    return `<option value="${value}">${label}</option>`;
   }).join("");
-  durationSelect.value = String(Math.min(Math.max(previousDuration, studio.min_duration_hours), maximumDuration));
+  durationSelect.value = String(Math.min(Math.max(previousDuration, minimumHours), maximumDuration));
 
   const purposeSelect = offlineBookingForm.elements.purpose;
   const previousPurpose = purposeSelect.value;
@@ -1729,6 +1731,7 @@ function setupOfflineBookingOptions({ refreshAmount = true } = {}) {
 
 function openOfflineBookingModal() {
   offlineBookingForm.reset();
+  offlineBookingForm.elements.duration_hours.replaceChildren();
   syncPaymentMethodSelect(
     "pay_at_studio",
     offlineBookingForm.elements.payment_method,
