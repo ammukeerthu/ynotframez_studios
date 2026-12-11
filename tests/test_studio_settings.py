@@ -254,6 +254,41 @@ class StudioSettingsTest(unittest.TestCase):
             creative_index = studio.booking_purposes.index("Creative / Conceptual Shoot")
             self.assertEqual(studio.booking_purposes[creative_index + 1], "Fine Arts")
 
+    def test_seed_adds_maternity_to_existing_catalogues_once(self) -> None:
+        self.db.execute(text("DELETE FROM app_migrations WHERE migration_key = 'add_maternity_shoot_purpose'"))
+        self.db.execute(delete(StudioPurposeOption).where(StudioPurposeOption.label == "Maternity Shoot"))
+        self.db.add_all([
+            StudioPurposeOption(space_id="standard_small", label="Custom Cube Purpose", sort_order=99),
+            StudioPurposeOption(space_id="premium_large", label="Maternity Shoot", sort_order=99),
+            StudioPurposeOption(space_id="premium_large", label="Maternity", sort_order=100),
+        ])
+        self.db.commit()
+
+        seed_studio_settings(self.db)
+        seed_studio_settings(self.db)
+
+        cube = get_space_by_id("standard_small", self.db).booking_purposes
+        arena = get_space_by_id("premium_large", self.db).booking_purposes
+        self.assertEqual(cube.count("Maternity Shoot"), 1)
+        self.assertEqual(cube[cube.index("Baby Shoot") + 1], "Maternity Shoot")
+        self.assertEqual(cube[-1], "Custom Cube Purpose")
+        self.assertEqual(arena.count("Maternity Shoot"), 1)
+        self.assertNotIn("Maternity", arena)
+        self.assertEqual(arena[-1], "Maternity Shoot")
+
+    def test_seed_renames_the_short_maternity_label_in_place(self) -> None:
+        self.db.execute(text("DELETE FROM app_migrations WHERE migration_key = 'add_maternity_shoot_purpose'"))
+        maternity = self.db.scalar(select(StudioPurposeOption).where(
+            StudioPurposeOption.space_id == "standard_small",
+            StudioPurposeOption.label == "Maternity Shoot",
+        ))
+        maternity.label = "Maternity"
+        self.db.commit()
+
+        seed_studio_settings(self.db)
+
+        self.assertEqual(maternity.label, "Maternity Shoot")
+
     def test_seed_migrates_previous_public_studio_names_and_slugs(self) -> None:
         standard = self.db.get(StudioSetting, "standard_small")
         premium = self.db.get(StudioSetting, "premium_large")

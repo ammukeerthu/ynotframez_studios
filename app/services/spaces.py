@@ -94,6 +94,7 @@ SPACES = {
             "Fashion Shoot",
             "Beauty / Makeup Shoot",
             "Baby Shoot",
+            "Maternity Shoot",
             "Family Portraits",
             "Product Shoot",
             "Lifestyle Shoot",
@@ -165,6 +166,7 @@ SPACES = {
             "Product Shoot",
             "Lifestyle Shoot",
             "Baby Shoot",
+            "Maternity Shoot",
             "Reels & Content Creation",
             "Music / Video Production",
             "Creative / Conceptual Shoot",
@@ -412,6 +414,36 @@ def seed_studio_settings(db: Session, commit: bool = True) -> None:
         if space.id not in purpose_space_ids:
             for purpose_order, label in enumerate(space.booking_purposes, start=1):
                 db.add(StudioPurposeOption(space_id=space.id, label=label, sort_order=purpose_order))
+
+    if _claim_compatibility_migration(db, "add_maternity_shoot_purpose"):
+        db.flush()
+        for space_id in ("standard_small", "premium_large"):
+            purposes = list(
+                db.scalars(
+                    select(StudioPurposeOption)
+                    .where(StudioPurposeOption.space_id == space_id)
+                    .order_by(StudioPurposeOption.sort_order, StudioPurposeOption.id)
+                )
+            )
+            maternity_shoot = next(
+                (purpose for purpose in purposes if purpose.label.casefold() == "maternity shoot"),
+                None,
+            )
+            short_label = next(
+                (purpose for purpose in purposes if purpose.label.casefold() == "maternity"),
+                None,
+            )
+            if maternity_shoot is not None:
+                if short_label is not None:
+                    db.delete(short_label)
+                continue
+            if short_label is not None:
+                short_label.label = "Maternity Shoot"
+                continue
+            maternity_shoot = StudioPurposeOption(space_id=space_id, label="Maternity Shoot")
+            db.add(maternity_shoot)
+            _position_purpose_after(purposes, maternity_shoot, "Baby Shoot")
+
     if commit:
         db.commit()
     else:
