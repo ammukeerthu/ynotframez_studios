@@ -3,7 +3,7 @@ services:
     name: ynotframez-studios
     runtime: python
     region: singapore
-    plan: free
+    plan: 0.5c-512mb
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
     healthCheckPath: /health
