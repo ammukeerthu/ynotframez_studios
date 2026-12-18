@@ -1,14 +1,11 @@
 (() => {
   if (window.location.pathname !== "/") return;
 
-  const dateParts = new Intl.DateTimeFormat("en", {
+  const month = new Intl.DateTimeFormat("en", {
     timeZone: "Asia/Kolkata",
-    year: "numeric",
     month: "2-digit",
-    day: "2-digit",
-  }).formatToParts(new Date());
-  const { year, month, day } = Object.fromEntries(dateParts.map(({ type, value }) => [type, value]));
-  if (year !== "2026" || month !== "12" || Number(day) < 19) return;
+  }).format(new Date());
+  if (month !== "12") return;
 
   const layer = document.querySelector("#christmas-snow");
   const toggle = document.querySelector("#christmas-snow-toggle");
